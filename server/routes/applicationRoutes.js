@@ -3,6 +3,7 @@ import {
   getApplications,
   getStats,
   createApplication,
+  importApplications,
   updateApplication,
   deleteApplication,
   getApplicationById,
@@ -11,6 +12,7 @@ import {
 const router = express.Router();
 
 router.get('/stats', getStats);
+router.post('/import', importApplications);
 router.route('/').get(getApplications).post(createApplication);
 router.route('/:id').get(getApplicationById).put(updateApplication).delete(deleteApplication);
 

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchApplications,
   fetchStats,
   createApplication,
+  importApplications,
   updateApplication,
   deleteApplication,
 } from './services/api';
@@ -12,6 +13,80 @@ import './App.css';
 
 const STATUS_FILTERS = ['All', 'Applied', 'Online Assessment', 'Interview', 'Offer', 'Rejected'];
 
+const escapeCsvCell = (value) => {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
+
+const parseCsvText = (text) => {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && next === '\n') i += 1;
+      row.push(cell);
+      if (row.some((v) => v.trim() !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((v) => v.trim() !== '')) rows.push(row);
+  }
+
+  if (rows.length < 2) return [];
+
+  const headerMap = {
+    company: 'company',
+    role: 'role',
+    type: 'jobType',
+    jobtype: 'jobType',
+    status: 'status',
+    'applied date': 'appliedDate',
+    applieddate: 'appliedDate',
+    'job url': 'jobUrl',
+    joburl: 'jobUrl',
+    notes: 'notes',
+  };
+
+  const headers = rows[0].map((h) => headerMap[h.trim().toLowerCase()] || null);
+
+  return rows.slice(1).map((cols) => {
+    const record = {};
+    headers.forEach((key, index) => {
+      if (key) record[key] = (cols[index] ?? '').trim();
+    });
+    return record;
+  });
+};
+
 export default function App() {
   const [applications, setApplications] = useState([]);
   const [stats, setStats] = useState({ total: 0, byStatus: {} });
@@ -19,6 +94,9 @@ export default function App() {
   const [editingItem, setEditingItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
+  const [notice, setNotice] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -73,6 +151,72 @@ export default function App() {
     }
   };
 
+  const handleImportCsv = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setImporting(true);
+      setError('');
+      setNotice('');
+      const text = await file.text();
+      const parsedRows = parseCsvText(text);
+
+      if (parsedRows.length === 0) {
+        setError('CSV file is empty or missing valid headers.');
+        return;
+      }
+
+      const res = await importApplications(parsedRows);
+      const skippedMsg = res.skippedCount ? ` (${res.skippedCount} skipped)` : '';
+      setNotice(`Imported ${res.importedCount} applications${skippedMsg}.`);
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (applications.length === 0) return;
+
+    const headers = [
+      'Company',
+      'Role',
+      'Type',
+      'Status',
+      'Applied Date',
+      'Job URL',
+      'Notes',
+    ];
+
+    const rows = applications.map((app) => [
+      app.company,
+      app.role,
+      app.jobType,
+      app.status,
+      app.appliedDate ? new Date(app.appliedDate).toISOString().split('T')[0] : '',
+      app.jobUrl || '',
+      app.notes || '',
+    ]);
+
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map(escapeCsvCell).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'applytrack-applications.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="container">
       <header className="header">
@@ -112,9 +256,36 @@ export default function App() {
           <option value="newest">Newest First</option>
           <option value="oldest">Oldest First</option>
         </select>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={handleImportCsv}
+          style={{ display: 'none' }}
+        />
+
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+        >
+          {importing ? 'Importing...' : 'Import CSV'}
+        </button>
+
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={handleExportCsv}
+          disabled={applications.length === 0}
+        >
+          Export CSV
+        </button>
       </section>
 
       {error && <p className="error-banner">{error}</p>}
+      {notice && <p className="success-banner">{notice}</p>}
 
       <section className="card">
         {loading ? (

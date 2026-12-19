@@ -1,4 +1,4 @@
-import Application, { STATUS_OPTIONS } from '../models/Application.js';
+import Application, { STATUS_OPTIONS, JOB_TYPES } from '../models/Application.js';
 //BUG REPORT: Special characters are causing crashes add in regex
 //Escape special regex characters to prevent crashes on user search input 
 //Solved
@@ -83,8 +83,8 @@ export const getApplicationById = async (req, res, next) => {
     const application = await Application.findById(id);
 
     if (!application) {
-      res.status(404).json({ success: false, error: 'Application not found' });
-      return;
+      res.status(404);
+      throw new Error('Application not found');
     }
 
     res.json({ success: true, data: application });
@@ -139,6 +139,65 @@ export const deleteApplication = async (req, res, next) => {
     }
 
     res.json({ success: true, message: 'Application deleted' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Bulk import applications from parsed CSV rows
+// @route   POST /api/applications/import
+export const importApplications = async (req, res, next) => {
+  try {
+    const { applications } = req.body;
+
+    if (!Array.isArray(applications) || applications.length === 0) {
+      res.status(400);
+      throw new Error('No application rows found to import');
+    }
+
+    const validDocs = [];
+    const skipped = [];
+
+    applications.forEach((row, idx) => {
+      const company = String(row.company || '').trim();
+      const role = String(row.role || '').trim();
+      const jobUrl = String(row.jobUrl || '').trim();
+
+      if (!company || !role) {
+        skipped.push(`Row ${idx + 2}: Missing company or role`);
+        return;
+      }
+
+      if (jobUrl && !/^https?:\/\/.+/i.test(jobUrl)) {
+        skipped.push(`Row ${idx + 2}: Invalid job URL`);
+        return;
+      }
+
+      const parsedDate = row.appliedDate ? new Date(row.appliedDate) : new Date();
+      validDocs.push({
+        company,
+        role,
+        jobType: JOB_TYPES.includes(row.jobType) ? row.jobType : 'Internship',
+        status: STATUS_OPTIONS.includes(row.status) ? row.status : 'Applied',
+        appliedDate: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
+        jobUrl,
+        notes: String(row.notes || '').trim().slice(0, 500),
+      });
+    });
+
+    if (validDocs.length === 0) {
+      res.status(400);
+      throw new Error(`No valid rows to import. ${skipped.slice(0, 3).join('; ')}`);
+    }
+
+    const inserted = await Application.insertMany(validDocs);
+
+    res.status(201).json({
+      success: true,
+      importedCount: inserted.length,
+      skippedCount: skipped.length,
+      skipped,
+    });
   } catch (error) {
     next(error);
   }

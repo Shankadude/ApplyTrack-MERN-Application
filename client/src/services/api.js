@@ -19,3 +19,4 @@ export const fetchStats = () => api.get('/stats');
 export const createApplication = (payload) => api.post('/', payload);
 export const updateApplication = (id, payload) => api.put(`/${id}`, payload);
 export const deleteApplication = (id) => api.delete(`/${id}`);
+export const importApplications = (applications) => api.post('/import', { applications });
