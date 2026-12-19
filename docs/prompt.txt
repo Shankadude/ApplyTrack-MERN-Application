@@ -1,0 +1,40 @@
+#Prompt 1: Architecture & Flow Understanding (Read-only)
+
+Hey we are working on an internship and job application tracker application which is made in MERN stack I want you to
+trace the complete data flow when a user changes an application's status from the dropdown in client/src/App.jsx.
+Follow it through client/src/services/api.js, server/routes/applicationRoutes.js, server/controllers/applicationController.js, and server/models/Application.js.
+Point out any potential edge cases, validation gaps, or stale UI state risks. Do not modify any files yet.
+
+#Prompt 2: Backend API Extension & Validation
+
+Add a getApplicationById controller in server/controllers/applicationController.js and wire it to GET /:id in server/routes/applicationRoutes.js.
+Keep ES module syntax (import/export).
+If no document is found, return 404 with a clear error message via next(error).
+Do not change any existing endpoints.
+
+#Prompt 3: Frontend CSV Export Feature
+
+Now I want to add a practical export option in client/src/App.jsx.
+Add an "Export CSV" button inside the toolbar section that downloads the currently displayed applications list (respecting active search and status filters) as applytrack-applications.csv.
+Use these columns: Company, Role, Type, Status, Applied Date, Job URL, Notes.
+Make sure commas, line breaks, or double quotes inside the notes don't break the CSV structure, and disable the button when there are no applications shown. Add a simple disabled button style in App.css too.
+
+#Prompt 4: Bulk CSV Import (Full-Stack)
+
+Since export is working nicely, let's also add an "Import CSV" option so users can bring in their existing job tracking spreadsheets without adding heavy npm packages.
+On the backend, add a POST /api/applications/import controller in server/controllers/applicationController.js and wire it in server/routes/applicationRoutes.js (keep it above /:id so Express doesn't treat "import" as an ObjectId). Validate each row for company, role, and jobUrl format, insert valid rows with insertMany, and return importedCount and skippedCount.
+On the frontend, add importApplications in client/src/services/api.js, write a quote-aware CSV parser in App.jsx, and add a hidden file input triggered by an "Import CSV" button next to Export CSV along with a green success banner showing how many rows were imported.
+
+#Prompt 5: Automated API Testing Script
+
+Before wrapping up, I want a clean script to verify all major backend routes automatically.
+Create server/testApi.js using ES modules with Node's built-in fetch and node:assert/strict (no extra dependencies needed).
+Target http://localhost:5000 and test these 7 cases in order:
+1. GET /api/health returns 200 and status "ok"
+2. POST /api/applications with empty company/role and a bad jobUrl fails with 400
+3. POST /api/applications with valid data returns 201 and an _id
+4. GET /api/applications/:id returns 200 with the newly created entry
+5. PUT /api/applications/:id updates status to "Interview" and returns 200
+6. GET /api/applications/stats returns 200 with a numeric total >= 1
+7. DELETE /api/applications/:id removes the test record so the database stays clean
+Log clear [PASS] / [FAIL] output for each check and exit with code 1 if anything fails.
