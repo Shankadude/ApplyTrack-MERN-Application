@@ -75,6 +75,24 @@ export const createApplication = async (req, res, next) => {
   }
 };
 
+// @desc    Get a single application by ID
+// @route   GET /api/applications/:id
+export const getApplicationById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const application = await Application.findById(id);
+
+    if (!application) {
+      res.status(404).json({ success: false, error: 'Application not found' });
+      return;
+    }
+
+    res.json({ success: true, data: application });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Update an existing application
 // @route   PUT /api/applications/:id
 export const updateApplication = async (req, res, next) => {
